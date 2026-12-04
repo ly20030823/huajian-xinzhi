@@ -26,7 +26,6 @@ let systemListener: (() => void) | null = null;
 export function watchSystemTheme(option: ThemeOption): () => void {
   if (systemListener) {
     systemListener();
-    systemListener = null;
   }
 
   if (option !== "system") return () => {};
@@ -37,7 +36,7 @@ export function watchSystemTheme(option: ThemeOption): () => void {
 
   const cleanup = () => {
     mql.removeEventListener("change", handler);
-    systemListener = null;
+    if (systemListener === cleanup) systemListener = null;
   };
   systemListener = cleanup;
   return cleanup;

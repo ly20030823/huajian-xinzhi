@@ -595,6 +595,14 @@ fn canonical_for_compare(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+fn paths_refer_to_same_entry(first: &Path, second: &Path) -> bool {
+    first == second
+        || matches!(
+            (fs::canonicalize(first), fs::canonicalize(second)),
+            (Ok(first), Ok(second)) if first == second
+        )
+}
+
 fn known_data_migration_candidates() -> Vec<PathBuf> {
     known_data_migration_candidates_for(env::var("HOME").ok(), env::var("USERPROFILE").ok())
 }
@@ -965,12 +973,12 @@ impl NoteStore {
             count_words(&request.content)
         };
 
+        let old_path = self.note_path_in_category(&old_file_name, &old_category);
         let new_path = self.note_path_in_category(&new_file_name, &new_category);
         if let Some(parent) = new_path.parent() {
             fs::create_dir_all(parent)?;
         }
         if note.document_kind == DocumentKind::Pdf {
-            let old_path = self.note_path_in_category(&old_file_name, &old_category);
             if old_path != new_path && old_path.exists() {
                 fs::rename(&old_path, &new_path)?;
             }
@@ -978,13 +986,8 @@ impl NoteStore {
             fs::write(&new_path, &request.content)?;
         }
 
-        if old_file_name != new_file_name || old_category != new_category {
-            let old_path = self.note_path_in_category(&old_file_name, &old_category);
-            if old_path.exists() && old_path != new_path {
-                trash::delete(&old_path)
-                    .map_err(|e| AppError::new("trash", format!("移入回收站失败: {e}")))?;
-            }
-        }
+        let replaced_path =
+            (old_file_name != new_file_name || old_category != new_category).then_some(old_path);
 
         note.title = request.title;
         note.file_name = new_file_name.clone();
@@ -1013,6 +1016,12 @@ impl NoteStore {
         };
 
         self.save_metadata(&metadata_file)?;
+        // The new note is already durable, so cleanup is best-effort.
+        if let Some(old_path) = replaced_path {
+            if old_path.exists() && !paths_refer_to_same_entry(&old_path, &new_path) {
+                let _ = trash::delete(&old_path);
+            }
+        }
         Ok(result)
     }
 
@@ -1582,8 +1591,14 @@ impl NoteStore {
         }
     }
 
+    #[cfg(not(test))]
     fn migrate_config_from_legacy(&self) -> Result<(), AppError> {
         self.migrate_config_from_candidates(&known_data_migration_candidates())
+    }
+
+    #[cfg(test)]
+    fn migrate_config_from_legacy(&self) -> Result<(), AppError> {
+        Ok(())
     }
 
     fn migrate_config_from_candidates(&self, candidates: &[PathBuf]) -> Result<(), AppError> {
@@ -2628,7 +2643,62 @@ mod tests {
 
     fn test_store(name: &str) -> NoteStore {
         let root = test_root(name);
-        NoteStore::new(root.clone(), root)
+        let store = NoteStore::new(root.clone(), root);
+        write_json_atomic(&store.config_path(), &store.default_config())
+            .expect("seed isolated test config");
+        store
+    }
+
+    #[test]
+    fn identifies_equal_and_canonical_paths() {
+        let root = test_root("same-entry");
+        let first = root.join("first.md");
+        let second = root.join("second.md");
+        fs::write(&first, "first").expect("write first file");
+        fs::write(&second, "second").expect("write second file");
+        let alias = root.join("..").join("same-entry").join("first.md");
+        assert!(paths_refer_to_same_entry(&first, &alias));
+        assert!(!paths_refer_to_same_entry(&first, &second));
+
+        let missing = root.join("missing.md");
+        let missing_too = root.join("missing-too.md");
+        assert!(paths_refer_to_same_entry(&missing, &missing));
+        assert!(!paths_refer_to_same_entry(&missing, &missing_too));
+    }
+
+    #[test]
+    fn rename_removes_only_the_replaced_note_path() {
+        let store = test_store("rename-cleanup");
+        let note = store
+            .create_note(SaveNoteRequest {
+                title: "Before".into(),
+                content: "old text".into(),
+                category: String::new(),
+            })
+            .expect("create note");
+        let old_path = store.note_file_path(&note.id).expect("resolve old path");
+
+        let renamed = store
+            .update_note(
+                &note.id,
+                SaveNoteRequest {
+                    title: "After".into(),
+                    content: "new text".into(),
+                    category: "Archive".into(),
+                },
+            )
+            .expect("rename and move note");
+        let new_path = store.note_file_path(&note.id).expect("resolve new path");
+        assert_eq!(new_path, store.data_dir().join("Archive").join("After.md"));
+        assert_eq!(
+            fs::read_to_string(new_path).expect("read renamed file"),
+            "new text"
+        );
+        assert!(!old_path.exists());
+        assert_eq!(
+            store.read_note(&note.id).expect("read renamed note"),
+            renamed
+        );
     }
 
     #[test]

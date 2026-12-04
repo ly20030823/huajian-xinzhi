@@ -156,9 +156,25 @@ export function NotePad({
   contentValueRef.current = content;
   const titleValueRef = useRef(title);
   titleValueRef.current = title;
+  const editingNoteIdRef = useRef(editingNoteId);
+  editingNoteIdRef.current = editingNoteId;
+  const isEditingUnlockedRef = useRef(isEditingUnlocked);
+  isEditingUnlockedRef.current = isEditingUnlocked;
+  const surfaceModeRef = useRef(surfaceMode);
+  surfaceModeRef.current = surfaceMode;
+  const tileColorModeRef = useRef(tileColorMode);
+  tileColorModeRef.current = tileColorMode;
+  const tileColorRawRef = useRef(tileColorRaw);
+  tileColorRawRef.current = tileColorRaw;
   const isStandby = useRef(
     typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("standby") === "1",
+  );
+  const dormantRef = useRef(isStandby.current);
+  const activationRef = useRef(0);
+  const isCurrentActivation = useCallback(
+    (activation: number) => activationRef.current === activation && !dormantRef.current,
+    [],
   );
   const hasEnteredOnce = useRef(false);
   const statusLabel = useMemo<Record<NotePadStatus, string>>(
@@ -183,10 +199,12 @@ export function NotePad({
   statusRef.current = status;
 
   const refreshNotes = useCallback(async () => {
+    if (dormantRef.current) return [] as NoteMetadata[];
+    const activation = activationRef.current;
     const loadedNotes = await listNotes();
-    setNotes(loadedNotes);
+    if (isCurrentActivation(activation)) setNotes(loadedNotes);
     return loadedNotes;
-  }, []);
+  }, [isCurrentActivation]);
 
   const applyNote = useCallback((note: Note) => {
     setEditingNoteId(note.id);
@@ -199,6 +217,7 @@ export function NotePad({
 
   useEffect(() => {
     let cancelled = false;
+    const activation = activationRef.current;
 
     async function bootstrap() {
       try {
@@ -217,7 +236,7 @@ export function NotePad({
         }
         if (initialNoteId) {
           const note = await getNote(initialNoteId);
-          if (!cancelled) applyNote(note);
+          if (!cancelled && isCurrentActivation(activation)) applyNote(note);
         }
       } catch (error) {
         if (!cancelled) showToast(getErrorMessage(error));
@@ -228,7 +247,7 @@ export function NotePad({
     return () => {
       cancelled = true;
     };
-  }, [applyNote, initialNoteId, refreshNotes]);
+  }, [applyNote, initialNoteId, isCurrentActivation, refreshNotes]);
 
   useEffect(() => {
     const unlisten = listen("notes-changed", () => {
@@ -259,6 +278,7 @@ export function NotePad({
 
   useEffect(() => {
     const unlisten = listen<{
+      noteSurfaceAutoSave?: boolean;
       tileColor?: string;
       tileColorMode?: TileColorMode;
       surfaceFontSize?: number;
@@ -266,11 +286,15 @@ export function NotePad({
       tileDoubleClickToEdit?: boolean;
       tileSaveReturnsToPin?: boolean;
     }>("config-changed", (event) => {
-      const mode = event.payload.tileColorMode ?? tileColorMode;
-      const raw = event.payload.tileColor ?? tileColorRaw;
+      const mode = event.payload.tileColorMode ?? tileColorModeRef.current;
+      const raw = normalizeTileColor(event.payload.tileColor ?? tileColorRawRef.current);
+      tileColorModeRef.current = mode;
+      tileColorRawRef.current = raw;
       setTileColorMode(mode);
-      setTileColorRaw(normalizeTileColor(raw));
+      setTileColorRaw(raw);
       setTileColor(resolveTileColor(mode, raw));
+      if (event.payload.noteSurfaceAutoSave != null)
+        setNoteSurfaceAutoSave(event.payload.noteSurfaceAutoSave);
       if (event.payload.surfaceFontSize != null) setSurfaceFontSize(event.payload.surfaceFontSize);
       if (event.payload.tileRenderMarkdown != null)
         setTileRenderMarkdown(event.payload.tileRenderMarkdown);
@@ -282,7 +306,7 @@ export function NotePad({
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, [tileColorMode, tileColorRaw]);
+  }, []);
 
   useEffect(() => {
     if (tileColorMode !== "system") return;
@@ -309,6 +333,8 @@ export function NotePad({
       if (event.payload !== myLabel) return;
 
       isStandby.current = false;
+      activationRef.current += 1;
+      dormantRef.current = false;
       hasEnteredOnce.current = true;
       setEditingNoteId(null);
       setTitle("");
@@ -329,12 +355,16 @@ export function NotePad({
   }, [refreshNotes]);
 
   const saveNote = useCallback(async () => {
+    const activation = activationRef.current;
+    const title = titleValueRef.current;
+    const content = contentValueRef.current;
     const existingCategory = notes.find((n) => n.id === editingNoteId)?.category ?? "";
     const request = { title, content, category: existingCategory };
     const note = editingNoteId
       ? await updateNote(editingNoteId, request)
       : await createNote(request);
 
+    if (!isCurrentActivation(activation)) return note;
     setEditingNoteId(note.id);
     setNotes((current) => {
       const metadata = metadataFromNote(note);
@@ -347,23 +377,28 @@ export function NotePad({
     const contentChanged = contentValueRef.current !== content || titleValueRef.current !== title;
     setStatus(contentChanged ? "dirty" : "saved");
     return note;
-  }, [content, editingNoteId, notes, title]);
+  }, [editingNoteId, isCurrentActivation, notes]);
+  const saveNoteRef = useRef(saveNote);
+  saveNoteRef.current = saveNote;
 
   useEffect(() => {
     const unlisten = listen<UpdateInstallPrepareRequest>("update://prepare-install", (event) => {
       const respond = async () => {
         const windowLabel = windowLabelRef.current || "notepad";
-        if (statusRef.current !== "dirty") {
+        if (dormantRef.current || statusRef.current !== "dirty") {
           await reportInstallPreparation(event.payload.requestId, windowLabel, "ready");
           return;
         }
 
+        const activation = activationRef.current;
         try {
-          await saveNote();
+          await saveNoteRef.current();
           await reportInstallPreparation(event.payload.requestId, windowLabel, "ready");
         } catch (error) {
-          setStatus("saveFailed");
-          showToast(getErrorMessage(error));
+          if (activationRef.current === activation && !dormantRef.current) {
+            setStatus("saveFailed");
+            showToast(getErrorMessage(error));
+          }
           await reportInstallPreparation(
             event.payload.requestId,
             windowLabel,
@@ -385,7 +420,7 @@ export function NotePad({
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, [saveNote]);
+  }, []);
 
   const hasDraftContent = useCallback(
     () => Boolean(editingNoteId || title.trim() || content.trim()),
@@ -441,19 +476,21 @@ export function NotePad({
     },
     [surfaceMode, tileNoteId],
   );
+  const switchSurfaceModeRef = useRef(switchSurfaceMode);
+  switchSurfaceModeRef.current = switchSurfaceMode;
 
   useEffect(() => {
     function handleSurfaceModeRequest(event: Event) {
       const nextMode = surfaceModeFromEvent(event);
-      if (!nextMode) return;
-      void switchSurfaceMode(nextMode);
+      if (!nextMode || dormantRef.current) return;
+      void switchSurfaceModeRef.current(nextMode);
     }
 
     window.addEventListener(NOTE_SURFACE_MODE_EVENT, handleSurfaceModeRequest);
     return () => {
       window.removeEventListener(NOTE_SURFACE_MODE_EVENT, handleSurfaceModeRequest);
     };
-  }, [switchSurfaceMode]);
+  }, []);
 
   useEffect(() => {
     if (surfaceMode !== "tile") return;
@@ -462,9 +499,12 @@ export function NotePad({
 
   const handleSave = useCallback(
     async ({ isAutoSave = false }: { isAutoSave?: boolean } = {}) => {
+      if (dormantRef.current) return;
+      const activation = activationRef.current;
       try {
         const savedNote = await saveNote();
         if (
+          isCurrentActivation(activation) &&
           shouldReturnToTileAfterManualSave({
             enabled: tileSaveReturnsToPin,
             noteId: savedNote.id,
@@ -475,12 +515,15 @@ export function NotePad({
           await switchSurfaceMode("tile");
         }
       } catch (error) {
+        if (!isCurrentActivation(activation)) return;
         setStatus("saveFailed");
         showToast(getErrorMessage(error));
       }
     },
-    [saveNote, surfaceMode, switchSurfaceMode, tileSaveReturnsToPin],
+    [isCurrentActivation, saveNote, surfaceMode, switchSurfaceMode, tileSaveReturnsToPin],
   );
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
 
   const clearPendingTileDrag = useCallback(() => {
     tileDragIntentRef.current = null;
@@ -546,18 +589,25 @@ export function NotePad({
     function handleKeyDown(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key === "s") {
         event.preventDefault();
-        if (editingNoteId && !isEditingUnlocked) return;
-        void handleSave();
+        if (
+          surfaceModeRef.current !== "tile" &&
+          editingNoteIdRef.current &&
+          !isEditingUnlockedRef.current
+        )
+          return;
+        void handleSaveRef.current();
       }
     }
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [editingNoteId, handleSave, isEditingUnlocked]);
+  }, []);
 
   const handleOpenNote = async (noteId: string) => {
+    const activation = activationRef.current;
     try {
       const note = await getNote(noteId);
+      if (!isCurrentActivation(activation)) return;
       applyNote(note);
       await switchSurfaceMode("pad");
     } catch (error) {
@@ -566,24 +616,48 @@ export function NotePad({
   };
 
   const handlePin = async () => {
+    const activation = activationRef.current;
     try {
       if (shouldSaveBeforeSwitchingToTile(noteSurfaceAutoSave) || !editingNoteId) {
         await saveNote();
       }
-      await switchSurfaceMode("tile");
+      if (isCurrentActivation(activation)) await switchSurfaceMode("tile");
     } catch (error) {
       showToast(getErrorMessage(error));
     }
   };
 
-  const handleClose = useCallback(() => {
+  const handleClose = useCallback(async () => {
+    if (dormantRef.current) return;
     setIsExiting(true);
-    const closeSurface = surfaceMode === "tile" ? closeCurrentWindow : recycleCurrentNotepad;
-    void closeSurface().catch((error) => {
+    try {
+      if (surfaceModeRef.current === "tile") {
+        await closeCurrentWindow();
+        return;
+      }
+
+      dormantRef.current = true;
+      await recycleCurrentNotepad();
+      if (!dormantRef.current) return;
+      contentValueRef.current = "";
+      titleValueRef.current = "";
+      statusRef.current = "empty";
+      setEditingNoteId(null);
+      setTitle("");
+      setContent("");
+      setNotes([]);
+      setMode("new");
+      setStatus("empty");
+      setIsEditingUnlocked(true);
+      setIsExiting(false);
+    } catch (error) {
+      dormantRef.current = false;
       setIsExiting(false);
       showToast(getErrorMessage(error));
-    });
-  }, [surfaceMode]);
+    }
+  }, []);
+  const handleCloseRef = useRef(handleClose);
+  handleCloseRef.current = handleClose;
 
   const copyTileContent = useCallback(async () => {
     try {
@@ -591,41 +665,45 @@ export function NotePad({
       if (!clipboard?.writeText) {
         throw new Error(t("notepad.error.copyUnsupported", { defaultValue: "当前环境不支持复制" }));
       }
-      await clipboard.writeText(content);
-      setStatus("copied");
+      await clipboard.writeText(contentValueRef.current);
+      setStatus((current) =>
+        current === "dirty" || current === "saveFailed" ? current : "copied",
+      );
     } catch (error) {
       showToast(getErrorMessage(error));
     }
-  }, [content, t]);
+  }, [t]);
+  const copyTileContentRef = useRef(copyTileContent);
+  copyTileContentRef.current = copyTileContent;
 
   useEffect(() => {
     function handleSurfaceActionRequest(event: Event) {
       const action = surfaceActionFromEvent(event);
-      if (!action) return;
+      if (!action || dormantRef.current) return;
 
       if (action === "copy") {
-        void copyTileContent();
+        void copyTileContentRef.current();
         return;
       }
 
       if (action === "save") {
-        void handleSave();
+        void handleSaveRef.current();
         return;
       }
 
       if (action === "close") {
-        void handleClose();
+        void handleCloseRef.current();
         return;
       }
 
-      void switchSurfaceMode("pad");
+      void switchSurfaceModeRef.current("pad");
     }
 
     window.addEventListener(NOTE_SURFACE_ACTION_EVENT, handleSurfaceActionRequest);
     return () => {
       window.removeEventListener(NOTE_SURFACE_ACTION_EVENT, handleSurfaceActionRequest);
     };
-  }, [copyTileContent, handleClose, handleSave, switchSurfaceMode]);
+  }, []);
 
   useEffect(() => {
     if (!noteSurfaceAutoSave || mode !== "new" || status !== "dirty") {
@@ -684,6 +762,12 @@ export function NotePad({
           fontSize={surfaceFontSize}
           renderMarkdown={tileRenderMarkdown}
           imageBaseDir={imageBaseDir ?? undefined}
+          onContentChange={(nextContent) => {
+            contentValueRef.current = nextContent;
+            setContent(nextContent);
+            statusRef.current = "dirty";
+            setStatus("dirty");
+          }}
           width="100%"
           className="h-full cursor-default"
           data-surface-mode={surfaceMode}

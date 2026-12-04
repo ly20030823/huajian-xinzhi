@@ -1,12 +1,76 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
-import { MarkdownPreview } from "./MarkdownPreview";
+import { createTaskToggle, MarkdownPreview } from "./MarkdownPreview";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(),
 }));
 
 describe("MarkdownPreview", () => {
+  test.each([
+    [" ", "x"],
+    ["x", " "],
+    ["X", " "],
+  ])("changes only the selected task marker from %j to %j", (marker, expected) => {
+    const content = `> 1. [${marker}] **原文**\r\n>    - [ ] 子项\r\n`;
+    const onContentChange = vi.fn();
+
+    createTaskToggle(content, content.indexOf("[") + 1, onContentChange)?.();
+
+    expect(onContentChange).toHaveBeenCalledExactlyOnceWith(
+      `> 1. [${expected}] **原文**\r\n>    - [ ] 子项\r\n`,
+    );
+  });
+
+  test("rejects offsets that do not identify a valid marker", () => {
+    const onContentChange = vi.fn();
+    expect(createTaskToggle("- [x] Task", 2, onContentChange)).toBeUndefined();
+    expect(createTaskToggle("- [?] Task", 3, onContentChange)).toBeUndefined();
+    expect(onContentChange).not.toHaveBeenCalled();
+  });
+
+  test("keeps task checkboxes disabled in a read-only preview", () => {
+    const markup = renderToStaticMarkup(<MarkdownPreview content="- [x] Completed task" />);
+
+    expect(markup.match(/<input[^>]+>/)?.[0]).toContain('disabled=""');
+    expect(markup.match(/<input[^>]+>/)?.[0]).toContain('checked=""');
+    expect(markup).toContain('aria-label="Completed task"');
+  });
+
+  test.each([false, true])(
+    "enables Markdown task checkboxes with renderHtml = %s",
+    (renderHtml) => {
+      const markup = renderToStaticMarkup(
+        <MarkdownPreview
+          content={"- [ ] Open task\n- [X] Completed task"}
+          renderHtml={renderHtml}
+          onContentChange={vi.fn()}
+        />,
+      );
+
+      const [open, completed] = markup.match(/<input[^>]+>/g) ?? [];
+      expect(open).toContain('aria-label="Open task"');
+      expect(open).not.toContain('checked=""');
+      expect(open).not.toContain('disabled=""');
+      expect(completed).toContain('checked=""');
+      expect(completed).not.toContain('disabled=""');
+    },
+  );
+
+  test("keeps raw HTML checkboxes disabled with an editable preview", () => {
+    const markup = renderToStaticMarkup(
+      <MarkdownPreview
+        content={'- [ ] Task\n\n<input type="checkbox" data-task-offset="3">'}
+        renderHtml
+        onContentChange={vi.fn()}
+      />,
+    );
+
+    const [task, raw] = markup.match(/<input[^>]+>/g) ?? [];
+    expect(task).not.toContain('disabled=""');
+    expect(raw).toContain('disabled=""');
+  });
+
   test("marks rendered Markdown content as selectable", () => {
     const markup = renderToStaticMarkup(<MarkdownPreview content="# 花笺\n\n正文" />);
 

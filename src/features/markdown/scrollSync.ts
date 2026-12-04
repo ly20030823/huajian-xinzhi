@@ -239,27 +239,26 @@ interface ScrollMappingInput {
   targetMaxScroll: number;
 }
 
+export interface ScrollSyncMap {
+  anchors: ReadonlyArray<{ source: number; target: number }>;
+}
+
 /**
- * Map a scroll position between two differently laid-out versions of the same
- * Markdown document. Matching block starts are anchors; positions between two
- * anchors are interpolated so images, tables and diagrams do not cause jumps.
+ * Build monotonic anchors for matching blocks in two views, including the
+ * start and end of their scroll ranges.
  */
-export function mapScrollPosition({
-  sourceScrollTop,
-  sourceOffsets,
-  targetOffsets,
-  sourceMaxScroll,
-  targetMaxScroll,
-}: ScrollMappingInput): number {
+export function createScrollSyncMap(
+  sourceOffsets: readonly number[],
+  targetOffsets: readonly number[],
+  sourceMaxScroll: number,
+  targetMaxScroll: number,
+): ScrollSyncMap {
+  const anchors = [{ source: 0, target: 0 }];
   const sourceMax = Math.max(0, sourceMaxScroll);
   const targetMax = Math.max(0, targetMaxScroll);
-  if (sourceMax === 0 || targetMax === 0) return 0;
+  if (sourceMax === 0 || targetMax === 0) return { anchors };
 
-  const sourceTop = Math.min(Math.max(0, sourceScrollTop), sourceMax);
   const pairCount = Math.min(sourceOffsets.length, targetOffsets.length);
-  if (pairCount === 0) return (sourceTop / sourceMax) * targetMax;
-
-  const anchors: Array<{ source: number; target: number }> = [{ source: 0, target: 0 }];
   for (let index = 0; index < pairCount; index++) {
     const source = Math.min(Math.max(0, sourceOffsets[index]), sourceMax);
     const target = Math.min(Math.max(0, targetOffsets[index]), targetMax);
@@ -275,16 +274,43 @@ export function mapScrollPosition({
     last.target = targetMax;
   }
 
-  for (let index = 1; index < anchors.length; index++) {
-    const end = anchors[index];
-    if (sourceTop > end.source) continue;
-    const start = anchors[index - 1];
-    const span = end.source - start.source;
-    const progress = span > 0 ? (sourceTop - start.source) / span : 0;
-    return Math.min(targetMax, Math.max(0, start.target + progress * (end.target - start.target)));
+  return { anchors };
+}
+
+/** Interpolate a scroll offset between its two nearest anchors. */
+export function interpolateScrollOffset({ anchors }: ScrollSyncMap, scrollTop: number): number {
+  if (scrollTop <= 0) return 0;
+  const last = anchors[anchors.length - 1];
+  if (scrollTop >= last.source) return last.target;
+
+  let low = 1;
+  let high = anchors.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (anchors[middle].source < scrollTop) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
 
-  return targetMax;
+  const start = anchors[low - 1];
+  const end = anchors[low];
+  const progress = (scrollTop - start.source) / (end.source - start.source);
+  return start.target + progress * (end.target - start.target);
+}
+
+export function mapScrollPosition({
+  sourceScrollTop,
+  sourceOffsets,
+  targetOffsets,
+  sourceMaxScroll,
+  targetMaxScroll,
+}: ScrollMappingInput): number {
+  return interpolateScrollOffset(
+    createScrollSyncMap(sourceOffsets, targetOffsets, sourceMaxScroll, targetMaxScroll),
+    sourceScrollTop,
+  );
 }
 
 /**

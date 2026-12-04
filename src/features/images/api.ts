@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export function saveImage(noteId: string, data: number[], extension: string): Promise<string> {
-  return invoke("images_save", { noteId, data, extension });
+export function saveImage(noteId: string, data: Uint8Array, extension: string): Promise<string> {
+  return invoke("images_save", data, {
+    headers: { "x-note-id": noteId, "x-image-ext": extension },
+  });
 }
 
 export function saveImageFromPath(noteId: string, filePath: string): Promise<string> {

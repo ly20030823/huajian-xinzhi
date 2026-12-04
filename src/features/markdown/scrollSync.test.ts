@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   blockIndexAtOffset,
+  createScrollSyncMap,
+  interpolateScrollOffset,
   mapScrollPosition,
   measureBlockOffsets,
   tagPreviewBlocks,
@@ -171,6 +173,31 @@ afterEach(() => {
 });
 
 describe("scroll sync helpers", () => {
+  test("reuses matching block anchors for several positions in the same layout", () => {
+    const map = createScrollSyncMap([0, 100, 200, 300], [0, 250, 650, 700], 400, 1000);
+
+    expect(interpolateScrollOffset(map, -20)).toBe(0);
+    expect(interpolateScrollOffset(map, 50)).toBe(125);
+    expect(interpolateScrollOffset(map, 200)).toBe(650);
+    expect(interpolateScrollOffset(map, 250)).toBe(675);
+    expect(interpolateScrollOffset(map, 350)).toBe(850);
+    expect(interpolateScrollOffset(map, 500)).toBe(1000);
+  });
+
+  test("drops duplicate and backward anchors and clamps the last block to the document end", () => {
+    const map = createScrollSyncMap([0, 100, 100, 200, 600], [0, 250, 300, 100, 800], 400, 1000);
+
+    expect(interpolateScrollOffset(map, 100)).toBe(250);
+    expect(interpolateScrollOffset(map, 250)).toBe(625);
+    expect(interpolateScrollOffset(map, 400)).toBe(1000);
+  });
+
+  test("handles unmatched blocks and panes without a scroll range", () => {
+    expect(interpolateScrollOffset(createScrollSyncMap([100], [], 400, 1000), 100)).toBe(250);
+    expect(interpolateScrollOffset(createScrollSyncMap([], [], 0, 1000), 100)).toBe(0);
+    expect(interpolateScrollOffset(createScrollSyncMap([], [], 400, 0), 100)).toBe(0);
+  });
+
   test("chooses the last block whose measured offset is at or before scrollTop", () => {
     const offsets = [0, 25, 50, 90];
 

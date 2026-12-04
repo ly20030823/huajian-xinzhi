@@ -1461,12 +1461,41 @@ fn open_notepad_window_now(
     )
 }
 
+#[cfg(target_os = "windows")]
+fn set_webview_memory_usage_level(window: &tauri::WebviewWindow, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows_core::Interface;
+
+    let level: COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL = if low {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    // with_webview runs on the thread that owns the WebView2 controller.
+    let _ = window.with_webview(move |webview| unsafe {
+        if let Ok(core) = webview
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.cast::<ICoreWebView2_19>())
+        {
+            let _ = core.SetMemoryUsageTargetLevel(level);
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn set_webview_memory_usage_level(_window: &tauri::WebviewWindow, _low: bool) {}
+
 fn activate_pooled_notepad(app: &AppHandle, bounds: Option<WindowBounds>) -> Option<String> {
     let pool = app.try_state::<NotepadPool>()?;
     let label = pool.take()?;
     let window = app.get_webview_window(&label)?;
     let locale = configured_locale();
 
+    set_webview_memory_usage_level(&window, false);
     let specs = saved_surface_specs(app);
     let _ = window.set_title(locales::notepad_window_title(locale));
     let _ = window.set_size(tauri::LogicalSize::new(specs.width, specs.height));
@@ -1494,7 +1523,9 @@ pub fn recycle_notepad_window(app: &AppHandle, label: &str) -> Result<(), AppErr
         .map(|pool| pool.put(label.to_string()))
         .unwrap_or(false);
 
-    if !recycled {
+    if recycled {
+        set_webview_memory_usage_level(&window, true);
+    } else {
         window.close()?;
     }
 
@@ -1569,7 +1600,7 @@ fn prewarm_notepad(app: &AppHandle) -> Result<(), AppError> {
     let visual_options = dynamic_window_visual_options(&label);
     let locale = configured_locale();
 
-    WebviewWindowBuilder::new(
+    let window = WebviewWindowBuilder::new(
         app,
         &label,
         WebviewUrl::App("index.html?view=notepad&standby=1".into()),
@@ -1587,6 +1618,7 @@ fn prewarm_notepad(app: &AppHandle) -> Result<(), AppError> {
     .focused(false)
     .build()?;
 
+    set_webview_memory_usage_level(&window, true);
     pool.put(label);
 
     Ok(())

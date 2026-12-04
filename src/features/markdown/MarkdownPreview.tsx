@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -12,6 +12,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Components } from "react-markdown";
 import "katex/dist/katex.min.css";
 import remarkAlerts from "./remarkAlerts";
+import rehypeTaskLists from "./rehypeTaskLists";
 import { resolveMarkdownImageSrc } from "./imageSrc";
 import { MermaidDiagram } from "./MermaidDiagram";
 
@@ -62,12 +63,59 @@ function extractText(node: React.ReactNode): string {
   return "";
 }
 
-interface MarkdownPreviewProps {
+export interface MarkdownPreviewProps {
   content: string;
   fontSize?: number;
   renderHtml?: boolean;
   imageBaseDir?: string;
+  onContentChange?: (content: string) => void;
 }
+
+const TaskListContext = createContext<{
+  content: string;
+  onContentChange?: (content: string) => void;
+}>({ content: "" });
+
+export function createTaskToggle(
+  content: string,
+  offset: unknown,
+  onContentChange?: (content: string) => void,
+): (() => void) | undefined {
+  if (
+    !onContentChange ||
+    typeof offset !== "number" ||
+    !Number.isInteger(offset) ||
+    content[offset - 1] !== "[" ||
+    !/^[ xX]$/.test(content[offset] ?? "") ||
+    content[offset + 1] !== "]"
+  ) {
+    return;
+  }
+
+  return () => {
+    const marker = content[offset] === " " ? "x" : " ";
+    onContentChange(content.slice(0, offset) + marker + content.slice(offset + 1));
+  };
+}
+
+const TaskCheckbox: NonNullable<Components["input"]> = ({ node, checked, ...props }) => {
+  const { content, onContentChange } = useContext(TaskListContext);
+  const offset = node?.properties.dataTaskOffset;
+  const label = node?.properties.dataTaskLabel;
+  const toggle =
+    props.type === "checkbox" ? createTaskToggle(content, offset, onContentChange) : undefined;
+
+  return (
+    <input
+      {...props}
+      checked={checked}
+      disabled={!toggle}
+      aria-label={(typeof label === "string" && label) || props["aria-label"]}
+      onChange={toggle}
+      className="mr-2 inline-block h-[1.05em] w-[1.05em] align-[-0.12em] accent-bamboo"
+    />
+  );
+};
 
 const remarkPlugins = [remarkGfm, remarkMath, remarkAlerts];
 const sanitizeSchema = {
@@ -86,10 +134,11 @@ const sanitizeSchema = {
     abbr: ["title"],
   },
 };
-const rehypePluginsDefault = [rehypeKatex, rehypeSlug];
+const rehypePluginsDefault = [rehypeTaskLists, rehypeKatex, rehypeSlug];
 const rehypePluginsWithHtml = [
   rehypeRaw,
   [rehypeSanitize, sanitizeSchema],
+  rehypeTaskLists,
   rehypeKatex,
   rehypeSlug,
 ] as Parameters<typeof Markdown>[0]["rehypePlugins"];
@@ -280,14 +329,7 @@ const staticComponents: Components = {
   ),
   th: ({ children }) => <th className="markdown-rendered-table__header">{children}</th>,
   td: ({ children }) => <td className="markdown-rendered-table__cell">{children}</td>,
-  input: ({ checked, ...props }) => (
-    <input
-      {...props}
-      checked={checked}
-      disabled
-      className="mr-2 inline-block h-[1.05em] w-[1.05em] align-[-0.12em] accent-bamboo"
-    />
-  ),
+  input: TaskCheckbox,
 };
 
 export function MarkdownPreview({
@@ -295,6 +337,7 @@ export function MarkdownPreview({
   fontSize = 14,
   renderHtml = false,
   imageBaseDir,
+  onContentChange,
 }: MarkdownPreviewProps) {
   const { t } = useTranslation();
   const components = useMemo<Components>(
@@ -321,13 +364,15 @@ export function MarkdownPreview({
       style={{ fontSize: `${fontSize}px` }}
     >
       {content.trim() ? (
-        <Markdown
-          remarkPlugins={remarkPlugins}
-          rehypePlugins={renderHtml ? rehypePluginsWithHtml : rehypePluginsDefault}
-          components={components}
-        >
-          {content}
-        </Markdown>
+        <TaskListContext.Provider value={{ content, onContentChange }}>
+          <Markdown
+            remarkPlugins={remarkPlugins}
+            rehypePlugins={renderHtml ? rehypePluginsWithHtml : rehypePluginsDefault}
+            components={components}
+          >
+            {content}
+          </Markdown>
+        </TaskListContext.Provider>
       ) : (
         <p className="text-ink-ghost leading-[1.9]">
           {t("markdown.emptyHint", { defaultValue: "预览区会显示当前笔记内容" })}

@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { DragEvent as ReactDragEvent, MouseEvent } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -7,7 +16,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { MDXEditorMethods } from "@mdxeditor/editor";
-import { AboutPanel } from "./AboutPanel";
 import { ActivityPanel } from "./ActivityPanel";
 import { exportMarkdownNote, exportPdfDocument } from "../features/importExport/api";
 import {
@@ -16,7 +24,6 @@ import {
   importSupportedDocument,
 } from "../features/importExport/documentImport";
 import { PdfDocumentViewer } from "../features/pdf/PdfDocumentViewer";
-import { renderMarkdownPdf } from "../features/importExport/pdfExport";
 import { getCustomizationContent } from "../features/customization/api";
 import { parseGreetings, pickGreeting, pickNextGreeting } from "../features/customization/content";
 import { MarkdownContentEditor } from "../features/markdown/MarkdownContentEditor";
@@ -27,10 +34,12 @@ import {
 import defaultGreetingsMarkdown from "../../customization/greetings.md?raw";
 import { showToast } from "./Toast";
 import {
-  mapScrollPosition,
+  createScrollSyncMap,
+  interpolateScrollOffset,
   measureBlockOffsets,
   measurePreviewBlockOffsets,
   tagPreviewBlocks,
+  type ScrollSyncMap,
 } from "../features/markdown/scrollSync";
 import {
   findVerticalScrollContainer,
@@ -63,7 +72,6 @@ import type {
 } from "../features/update/types";
 import { BackgroundLayer } from "./BackgroundLayer";
 import { POPUP_VIEWPORT_MARGIN, useViewportPopupPosition } from "./popupPosition";
-import { SettingsPanel } from "./SettingsPanel";
 import { PaperMarginPanel } from "./PaperMarginPanel";
 import { WritingPet } from "./WritingPet";
 import {
@@ -125,6 +133,13 @@ import {
   TILE_WINDOW_UNPINNED_EVENT,
   syncPinnedTileIds,
 } from "../features/windows/tileWindowEvents";
+
+const AboutPanel = lazy(() =>
+  import("./AboutPanel").then(({ AboutPanel }) => ({ default: AboutPanel })),
+);
+const SettingsPanel = lazy(() =>
+  import("./SettingsPanel").then(({ SettingsPanel }) => ({ default: SettingsPanel })),
+);
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 type ManualSyncState = "idle" | "syncing" | "success" | "error";
@@ -395,6 +410,7 @@ function applyFormat(
     }
   }
 
+  const previousScrollTop = textarea.scrollTop;
   textarea.focus();
   textarea.setSelectionRange(0, value.length);
   document.execCommand("insertText", false, result);
@@ -402,6 +418,7 @@ function applyFormat(
   markDirty();
   requestAnimationFrame(() => {
     textarea.setSelectionRange(cursorStart, cursorEnd);
+    textarea.scrollTop = previousScrollTop;
   });
 }
 
@@ -576,11 +593,14 @@ export function MainWindow({
   const richEditorRef = useRef<MDXEditorMethods>(null);
   const windowLabelRef = useRef("main");
   const previewScrollRef = useRef<HTMLDivElement>(null);
-  const blockOffsets = useRef<number[]>([]);
-  const previewBlockOffsets = useRef<number[]>([]);
+  const scrollMaps = useRef<{
+    editorToPreview: ScrollSyncMap;
+    previewToEditor: ScrollSyncMap;
+  } | null>(null);
   const previewScrollerRef = useRef<HTMLElement | null>(null);
   const scrollSource = useRef<"editor" | "preview" | null>(null);
-  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollSyncFrame = useRef<number | null>(null);
+  const scrollReleaseFrame = useRef<number | null>(null);
   const measureDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const measureRafRef = useRef<number>(0);
   const measureControllerRef = useRef<AbortController | null>(null);
@@ -887,12 +907,13 @@ export function MainWindow({
     };
   }, []);
 
-  const lineCount = useMemo(() => content.split("\n").length, [content]);
+  const deferredContent = useDeferredValue(content);
+  const lineCount = useMemo(() => deferredContent.split("\n").length, [deferredContent]);
   const byteSize = useMemo(
-    () => (new TextEncoder().encode(content).length / 1024).toFixed(1),
-    [content],
+    () => (new TextEncoder().encode(deferredContent).length / 1024).toFixed(1),
+    [deferredContent],
   );
-  const charCount = useMemo(() => countNoteChars(content), [content]);
+  const charCount = useMemo(() => countNoteChars(deferredContent), [deferredContent]);
 
   const updateSourceEditorStats = (textarea: HTMLTextAreaElement) => {
     setEditorSelectionStats(
@@ -1354,6 +1375,7 @@ export function MainWindow({
     if (!selectedExternalFile) return;
 
     const interval = window.setInterval(async () => {
+      if (document.visibilityState === "hidden") return;
       if (Date.now() - lastExternalSaveRef.current < 2000) return;
       try {
         const mtime = await getFileModifiedTime(selectedExternalFile.filePath);
@@ -2011,6 +2033,7 @@ export function MainWindow({
       }
 
       const currentNote = await getNote(note.id);
+      const { renderMarkdownPdf } = await import("../features/importExport/pdfExport");
       const dataBase64 = await renderMarkdownPdf({
         title: currentNote.title,
         content: currentNote.content,
@@ -2701,28 +2724,43 @@ export function MainWindow({
       if (!contentRef.current || !previewScrollRef.current) return;
 
       // 布局和测量稳定前先清空旧偏移量
-      blockOffsets.current = [];
-      previewBlockOffsets.current = [];
+      scrollMaps.current = null;
       cancelScrollMeasurement();
 
       const controller = new AbortController();
       measureControllerRef.current = controller;
 
       const measure = async () => {
-        if (!contentRef.current || !previewScrollRef.current) return;
-        const offsets = await measureBlockOffsets(content, contentRef.current, controller.signal);
+        const textarea = contentRef.current;
+        const preview = previewScrollRef.current;
+        if (!textarea || !preview) return;
+        const editorOffsets = await measureBlockOffsets(
+          contentValueRef.current,
+          textarea,
+          controller.signal,
+        );
         if (controller.signal.aborted) return;
-        blockOffsets.current = offsets;
-        if (!controller.signal.aborted && previewScrollRef.current) {
-          tagPreviewBlocks(previewScrollRef.current);
-          const scroller = resolvePreviewScroller();
-          if (scroller) {
-            previewBlockOffsets.current = measurePreviewBlockOffsets(
-              previewScrollRef.current,
-              scroller,
-            );
-          }
-        }
+
+        tagPreviewBlocks(preview);
+        const scroller = resolvePreviewScroller();
+        if (!scroller) return;
+        const previewOffsets = measurePreviewBlockOffsets(preview, scroller);
+        const editorMax = textarea.scrollHeight - textarea.clientHeight;
+        const previewMax = scroller.scrollHeight - scroller.clientHeight;
+        scrollMaps.current = {
+          editorToPreview: createScrollSyncMap(
+            editorOffsets,
+            previewOffsets,
+            editorMax,
+            previewMax,
+          ),
+          previewToEditor: createScrollSyncMap(
+            previewOffsets,
+            editorOffsets,
+            previewMax,
+            editorMax,
+          ),
+        };
       };
 
       const runAfterLayout = () => {
@@ -2737,14 +2775,13 @@ export function MainWindow({
         runAfterLayout();
       }
     },
-    [cancelScrollMeasurement, content, resolvePreviewScroller, scrollSyncEnabled, viewMode],
+    [cancelScrollMeasurement, resolvePreviewScroller, scrollSyncEnabled, viewMode],
   );
 
   // 切换笔记时通过 rAF 测量（不阻塞首帧渲染），编辑时 debounce 避免频繁重排
   useEffect(() => {
     if (viewMode !== "content-source" || !scrollSyncEnabled) {
-      blockOffsets.current = [];
-      previewBlockOffsets.current = [];
+      scrollMaps.current = null;
       cancelScrollMeasurement();
       return;
     }
@@ -2768,34 +2805,6 @@ export function MainWindow({
     viewMode,
   ]);
 
-  useEffect(() => {
-    if (viewMode !== "content-source") return;
-
-    const observedElements: Element[] = [];
-    if (splitContainerRef.current) observedElements.push(splitContainerRef.current);
-    if (contentRef.current) observedElements.push(contentRef.current);
-    if (previewScrollRef.current) observedElements.push(previewScrollRef.current);
-    const previewContent = previewScrollRef.current?.querySelector(
-      ".markdown-content-editor__content, .font-body",
-    );
-    if (previewContent) observedElements.push(previewContent);
-
-    if (typeof ResizeObserver === "undefined") {
-      const handleResize = () => scheduleScrollMeasurement(120);
-      window.addEventListener("resize", handleResize);
-      return () => window.removeEventListener("resize", handleResize);
-    }
-
-    if (observedElements.length === 0) return;
-
-    const observer = new ResizeObserver(() => {
-      scheduleScrollMeasurement(120);
-    });
-    observedElements.forEach((element) => observer.observe(element));
-
-    return () => observer.disconnect();
-  }, [scheduleScrollMeasurement, viewMode]);
-
   // Reset preview scroll on note switch
   useEffect(() => {
     const preview = previewScrollRef.current;
@@ -2804,63 +2813,99 @@ export function MainWindow({
     if (scroller) scroller.scrollTop = 0;
   }, [resolvePreviewScroller, selectedId]);
 
-  const handleEditorScroll = useCallback(() => {
-    if (viewMode !== "content-source" || !scrollSyncEnabled) return;
-    if (scrollSource.current === "preview") return;
+  const cancelScheduledScrollSync = useCallback(() => {
+    if (scrollSyncFrame.current !== null) cancelAnimationFrame(scrollSyncFrame.current);
+    if (scrollReleaseFrame.current !== null) cancelAnimationFrame(scrollReleaseFrame.current);
+    scrollSyncFrame.current = null;
+    scrollReleaseFrame.current = null;
+    scrollSource.current = null;
+  }, []);
 
-    const textarea = contentRef.current;
-    const preview = previewScrollRef.current;
-    if (!textarea || !preview) return;
-
-    scrollSource.current = "editor";
-    if (scrollTimer.current) clearTimeout(scrollTimer.current);
-    scrollTimer.current = setTimeout(() => {
-      scrollSource.current = null;
-    }, 150);
-
-    const scrollContainer = previewScrollerRef.current ?? resolvePreviewScroller();
-    if (!scrollContainer) return;
-    scrollContainer.scrollTop = mapScrollPosition({
-      sourceScrollTop: textarea.scrollTop,
-      sourceOffsets: blockOffsets.current,
-      targetOffsets: previewBlockOffsets.current,
-      sourceMaxScroll: textarea.scrollHeight - textarea.clientHeight,
-      targetMaxScroll: scrollContainer.scrollHeight - scrollContainer.clientHeight,
+  const releaseScrollSourceAfterPaint = useCallback(() => {
+    if (scrollReleaseFrame.current !== null) cancelAnimationFrame(scrollReleaseFrame.current);
+    scrollReleaseFrame.current = requestAnimationFrame(() => {
+      scrollReleaseFrame.current = requestAnimationFrame(() => {
+        scrollReleaseFrame.current = null;
+        scrollSource.current = null;
+      });
     });
-  }, [resolvePreviewScroller, scrollSyncEnabled, viewMode]);
+  }, []);
 
-  const handlePreviewScroll = useCallback(() => {
-    if (viewMode !== "content-source" || !scrollSyncEnabled) return;
-    if (scrollSource.current === "editor") return;
+  const scheduleScrollSync = useCallback(
+    (direction: "editor" | "preview") => {
+      if (viewMode !== "content-source" || !scrollSyncEnabled) return;
+      if (scrollSource.current !== null && scrollSource.current !== direction) return;
+      if (scrollSyncFrame.current !== null) return;
 
-    const textarea = contentRef.current;
-    const preview = previewScrollRef.current;
-    if (!textarea || !preview) return;
+      scrollSyncFrame.current = requestAnimationFrame(() => {
+        scrollSyncFrame.current = null;
+        const textarea = contentRef.current;
+        const preview = previewScrollerRef.current ?? resolvePreviewScroller();
+        if (!textarea || !preview) return;
 
-    scrollSource.current = "preview";
-    if (scrollTimer.current) clearTimeout(scrollTimer.current);
-    scrollTimer.current = setTimeout(() => {
-      scrollSource.current = null;
-    }, 150);
+        const fromEditor = direction === "editor";
+        const source = fromEditor ? textarea : preview;
+        const target = fromEditor ? preview : textarea;
+        const map = fromEditor
+          ? scrollMaps.current?.editorToPreview
+          : scrollMaps.current?.previewToEditor;
+        const offset = interpolateScrollOffset(
+          map ??
+            createScrollSyncMap(
+              [],
+              [],
+              source.scrollHeight - source.clientHeight,
+              target.scrollHeight - target.clientHeight,
+            ),
+          source.scrollTop,
+        );
+        if (target.scrollTop === offset) return;
 
-    const scrollContainer = previewScrollerRef.current ?? resolvePreviewScroller();
-    if (!scrollContainer) return;
-    textarea.scrollTop = mapScrollPosition({
-      sourceScrollTop: scrollContainer.scrollTop,
-      sourceOffsets: previewBlockOffsets.current,
-      targetOffsets: blockOffsets.current,
-      sourceMaxScroll: scrollContainer.scrollHeight - scrollContainer.clientHeight,
-      targetMaxScroll: textarea.scrollHeight - textarea.clientHeight,
-    });
-  }, [resolvePreviewScroller, scrollSyncEnabled, viewMode]);
+        scrollSource.current = direction;
+        target.scrollTop = offset;
+        releaseScrollSourceAfterPaint();
+      });
+    },
+    [releaseScrollSourceAfterPaint, resolvePreviewScroller, scrollSyncEnabled, viewMode],
+  );
+
+  const handleEditorScroll = useCallback(() => scheduleScrollSync("editor"), [scheduleScrollSync]);
+  const handlePreviewScroll = useCallback(
+    () => scheduleScrollSync("preview"),
+    [scheduleScrollSync],
+  );
 
   useEffect(() => {
     if (viewMode !== "content-source" || !scrollSyncEnabled) return;
     const preview = previewScrollRef.current;
     if (!preview) return;
 
+    const handleResize = () => scheduleScrollMeasurement(120);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(handleResize);
+    if (resizeObserver) {
+      const splitContainer = splitContainerRef.current;
+      const textarea = contentRef.current;
+      if (splitContainer) resizeObserver.observe(splitContainer);
+      if (textarea) resizeObserver.observe(textarea);
+      resizeObserver.observe(preview);
+    } else {
+      window.addEventListener("resize", handleResize);
+    }
+
+    let observedPreviewContent: Element | null = null;
     let boundScroller: HTMLElement | null = null;
     const bindScroller = () => {
+      if (resizeObserver) {
+        const previewContent =
+          preview.querySelector(".markdown-content-editor__content") ??
+          preview.querySelector(".font-body");
+        if (previewContent !== observedPreviewContent) {
+          if (observedPreviewContent) resizeObserver.unobserve(observedPreviewContent);
+          observedPreviewContent = previewContent;
+          if (previewContent) resizeObserver.observe(previewContent);
+        }
+      }
       const nextScroller = resolvePreviewScroller();
       if (!nextScroller || nextScroller === boundScroller) return;
       boundScroller?.removeEventListener("scroll", handlePreviewScroll);
@@ -2879,8 +2924,19 @@ export function MainWindow({
     return () => {
       observer.disconnect();
       boundScroller?.removeEventListener("scroll", handlePreviewScroll);
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", handleResize);
+      cancelScheduledScrollSync();
     };
-  }, [handlePreviewScroll, resolvePreviewScroller, scrollSyncEnabled, selectedId, viewMode]);
+  }, [
+    cancelScheduledScrollSync,
+    handlePreviewScroll,
+    resolvePreviewScroller,
+    scheduleScrollMeasurement,
+    scrollSyncEnabled,
+    selectedId,
+    viewMode,
+  ]);
 
   const handlePinEntry = async () => {
     if (!selectedId) return;
@@ -4553,7 +4609,11 @@ export function MainWindow({
                 : `${sidePanelExpanded ? "w-[360px]" : "w-0"}`
             }`}
           >
-            {visibleSidePanel === "about" ? <AboutPanel onClose={handleCloseAbout} /> : null}
+            {visibleSidePanel === "about" ? (
+              <Suspense fallback={null}>
+                <AboutPanel onClose={handleCloseAbout} />
+              </Suspense>
+            ) : null}
             {visibleSidePanel === "activity" ? (
               <ActivityPanel
                 onClose={handleCloseActivity}
@@ -4568,14 +4628,16 @@ export function MainWindow({
               />
             ) : null}
             {visibleSidePanel === "settings" && settingsConfig ? (
-              <SettingsPanel
-                config={settingsConfig}
-                showWritingPet={writingPetVisible}
-                onChange={handleSettingsChange}
-                onWritingPetVisibilityChange={setWritingPetVisible}
-                onOpenDataDir={() => void handleOpenDataDir()}
-                onClose={handleCloseSettings}
-              />
+              <Suspense fallback={null}>
+                <SettingsPanel
+                  config={settingsConfig}
+                  showWritingPet={writingPetVisible}
+                  onChange={handleSettingsChange}
+                  onWritingPetVisibilityChange={setWritingPetVisible}
+                  onOpenDataDir={() => void handleOpenDataDir()}
+                  onClose={handleCloseSettings}
+                />
+              </Suspense>
             ) : null}
           </div>
         </div>

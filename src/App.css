@@ -314,6 +314,14 @@ input::placeholder {
   cursor: text;
 }
 
+.markdown-selectable input[type="checkbox"] {
+  cursor: default;
+}
+
+.markdown-selectable input[type="checkbox"]:enabled {
+  cursor: pointer;
+}
+
 .markdown-selectable button,
 .markdown-selectable svg {
   -webkit-user-select: none;
@@ -494,7 +502,9 @@ input::placeholder {
 .pdf-viewer button {
   border-radius: 7px;
   padding: 4px 8px;
-  transition: background-color 160ms ease, color 160ms ease;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
 .pdf-viewer button:hover:not(:disabled) {
@@ -2814,6 +2824,9 @@ input::placeholder {
 }
 .katex .mop {
   color: var(--color-bamboo);
+}
+:root[data-theme="dark"] .katex .mop {
+  color: var(--color-ink-soft);
 }
 .katex .katex-html .newline {
   height: 0.5em;
