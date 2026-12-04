@@ -248,7 +248,10 @@ fn notes_move_category(
 #[tauri::command]
 fn images_save(request: tauri::ipc::Request<'_>) -> Result<String, AppError> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
-        return Err(AppError::new("invalidPayload", "图片请求必须包含二进制数据"));
+        return Err(AppError::new(
+            "invalidPayload",
+            "图片请求必须包含二进制数据",
+        ));
     };
     let header = |name: &str| {
         request

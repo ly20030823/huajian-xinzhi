@@ -587,10 +587,21 @@ fn canonical_for_compare(path: &Path) -> PathBuf {
     if let Ok(canonical) = fs::canonicalize(path) {
         return strip_verbatim(canonical);
     }
-    if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
-        if let Ok(parent) = fs::canonicalize(parent) {
-            return strip_verbatim(parent).join(name);
+    let mut missing = Vec::new();
+    let mut cursor = path;
+    while let Some(name) = cursor.file_name() {
+        missing.push(name);
+        let Some(parent) = cursor.parent() else {
+            break;
+        };
+        if let Ok(canonical_parent) = fs::canonicalize(parent) {
+            let mut resolved = strip_verbatim(canonical_parent);
+            for component in missing.into_iter().rev() {
+                resolved.push(component);
+            }
+            return resolved;
         }
+        cursor = parent;
     }
     path.to_path_buf()
 }
