@@ -1852,9 +1852,10 @@ fn state_path(
     settings: &GitSyncSettings,
 ) -> PathBuf {
     let resolved_data_dir = fs::canonicalize(data_dir).unwrap_or_else(|_| data_dir.to_path_buf());
-    let mut data_dir_key = resolved_data_dir.to_string_lossy().to_string();
     #[cfg(target_os = "windows")]
-    data_dir_key.make_ascii_lowercase();
+    let data_dir_key = resolved_data_dir.to_string_lossy().to_ascii_lowercase();
+    #[cfg(not(target_os = "windows"))]
+    let data_dir_key = resolved_data_dir.to_string_lossy().to_string();
     let identity = json!({
         "dataDir": data_dir_key,
         "repository": settings.repository_url.trim().trim_end_matches('/').to_ascii_lowercase(),

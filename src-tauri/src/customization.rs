@@ -41,10 +41,10 @@ fn default_customization_dir() -> Result<PathBuf, AppError> {
     #[cfg(debug_assertions)]
     {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        return manifest_dir
+        manifest_dir
             .parent()
             .map(|path| path.join("customization"))
-            .ok_or_else(|| io_error("Unable to resolve the development customization directory"));
+            .ok_or_else(|| io_error("Unable to resolve the development customization directory"))
     }
 
     #[cfg(not(debug_assertions))]
