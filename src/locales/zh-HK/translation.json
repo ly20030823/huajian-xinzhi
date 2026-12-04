@@ -88,7 +88,9 @@
       "rendering": "正在繪製流程圖…",
       "source": "流程圖原始碼",
       "zoom": "流程圖 {{percent}}%",
-      "zoomHint": "按住 Ctrl 並滾動滾輪可單獨縮放流程圖"
+      "zoomHint": "按住 Ctrl 或 Command 並滾動滾輪可縮放流程圖",
+      "zoomIn": "放大流程圖",
+      "zoomOut": "縮小流程圖"
     },
     "alert": {
       "note": "備註",

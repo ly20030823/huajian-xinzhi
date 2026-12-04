@@ -44,6 +44,7 @@ import {
 } from "./contentEditorMarkdown";
 import { MermaidCodeBlockEditor } from "./MermaidCodeBlockEditor";
 import { SmartCodeBlockEditor } from "./SmartCodeBlockEditor";
+import { codeBlockSelectionDeletePlugin } from "./codeBlockSelectionDelete";
 import { CODE_BLOCK_LANGUAGES } from "./codeBlockLanguages";
 import { EditorFindReplace } from "./EditorFindReplace";
 import { RootUndoRedo } from "./RootUndoRedo";
@@ -206,6 +207,7 @@ export function MarkdownContentEditor({
         defaultCodeBlockLanguage: "text",
         codeBlockEditorDescriptors: [mermaidCodeBlockDescriptor, smartCodeBlockDescriptor],
       }),
+      codeBlockSelectionDeletePlugin(),
       codeMirrorPlugin({
         codeBlockLanguages: CODE_BLOCK_LANGUAGES,
       }),

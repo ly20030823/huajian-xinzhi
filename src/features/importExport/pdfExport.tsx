@@ -81,6 +81,30 @@ async function waitForImages(root: HTMLElement): Promise<void> {
   );
 }
 
+function waitForMermaidDiagrams(root: HTMLElement): Promise<void> {
+  const hasPendingDiagrams = () =>
+    root.querySelector('.mermaid-diagram[data-render-status="loading"]');
+  if (!hasPendingDiagrams()) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const finish = () => {
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      resolve();
+    };
+    const observer = new MutationObserver(() => {
+      if (!hasPendingDiagrams()) finish();
+    });
+    const timeout = window.setTimeout(finish, 8000);
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-render-status"],
+      childList: true,
+      subtree: true,
+    });
+  });
+}
+
 function collectPageBreaks(root: HTMLElement): number[] {
   const rootTop = root.getBoundingClientRect().top;
   return Array.from(
@@ -165,7 +189,7 @@ export async function renderMarkdownPdf(document: PdfExportDocument): Promise<st
 
     await waitForLayout();
     await window.document.fonts?.ready;
-    await waitForImages(surface);
+    await Promise.all([waitForImages(surface), waitForMermaidDiagrams(surface)]);
     await waitForLayout();
 
     const [{ default: html2canvas }, { jsPDF }] = await Promise.all([

@@ -88,7 +88,9 @@
       "rendering": "Rendering diagram…",
       "source": "Diagram source",
       "zoom": "Diagram {{percent}}%",
-      "zoomHint": "Hold Ctrl and scroll to zoom only this diagram"
+      "zoomHint": "Hold Ctrl or Command and scroll to zoom this diagram",
+      "zoomIn": "Zoom in on the diagram",
+      "zoomOut": "Zoom out of the diagram"
     },
     "alert": {
       "note": "Note",

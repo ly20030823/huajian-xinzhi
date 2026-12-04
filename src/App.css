@@ -712,43 +712,88 @@ input::placeholder {
 .mermaid-editor-card,
 .mermaid-preview-card {
   margin: 0.9em 0;
-  overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--color-paper-deep) 72%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--color-cloud) 92%, var(--color-paper-warm));
+  background: var(--color-cloud);
+  padding: 22px 20px;
 }
 
-.mermaid-editor-header {
-  display: flex;
-  min-height: 32px;
+.mermaid-diagram {
+  position: relative;
+  padding-block-start: 14px;
+}
+
+.mermaid-diagram-toolbar {
+  position: absolute;
+  inset-block-start: -14px;
+  inset-inline-end: -12px;
+  z-index: 1;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-paper-deep) 52%, transparent);
-  padding: 0 11px;
+  gap: 2px;
+  border: 1px solid var(--color-paper-deep);
+  border-radius: 999px;
+  background: var(--color-cloud);
+  padding: 2px 4px;
   color: var(--color-ink-faint);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px var(--color-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
 }
 
-.mermaid-editor-toggle {
-  border-radius: 6px;
-  padding: 3px 7px;
-  color: var(--color-bamboo);
+.mermaid-editor-card:hover .mermaid-diagram-toolbar,
+.mermaid-preview-card:hover .mermaid-diagram-toolbar,
+.mermaid-diagram-toolbar:focus-within,
+.mermaid-diagram-toolbar[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .mermaid-diagram-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+[data-pdf-export-surface] .mermaid-diagram {
+  padding-block-start: 0;
+}
+
+[data-pdf-export-surface] .mermaid-diagram-toolbar {
+  display: none;
+}
+
+.mermaid-diagram-toolbar button {
+  min-width: 22px;
+  border-radius: 999px;
+  padding: 3px 6px;
+  line-height: 1.25;
   cursor: pointer;
-  transition: background 150ms ease;
 }
 
-.mermaid-editor-toggle:hover {
+.mermaid-diagram-toolbar button:hover:not(:disabled),
+.mermaid-diagram-toolbar button:focus-visible {
   background: color-mix(in srgb, var(--color-bamboo) 9%, transparent);
+  color: var(--color-ink);
+}
+
+.mermaid-diagram-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .mermaid-editor-source {
   display: block;
   width: 100%;
   min-height: 150px;
+  margin-block-end: 14px;
   resize: vertical;
-  border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-paper-deep) 52%, transparent);
+  border: 1px solid var(--color-paper-deep);
+  border-radius: 6px;
   background: var(--color-paper-warm);
   padding: 12px 14px;
   color: var(--color-ink-soft);
@@ -763,20 +808,18 @@ input::placeholder {
 }
 
 .mermaid-diagram-viewport {
-  position: relative;
-  overflow: auto;
-  padding: 16px;
-  background: #fff;
-  overscroll-behavior: contain;
+  overflow: visible;
+}
+
+.mermaid-diagram-viewport[data-horizontal-overflow="true"] {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .mermaid-diagram-canvas {
   min-width: 1px;
   min-height: 1px;
   margin: 0 auto;
-  transition:
-    width 100ms ease-out,
-    height 100ms ease-out;
 }
 
 .mermaid-diagram-canvas svg {
@@ -785,6 +828,25 @@ input::placeholder {
   max-width: none;
   height: 100%;
   margin: 0 auto;
+}
+
+.mermaid-diagram-canvas[data-diagram-type^="flowchart"] .node :is(rect, polygon) {
+  stroke-width: 1px;
+  filter: drop-shadow(0 1px 2px var(--color-shadow));
+}
+
+.mermaid-diagram-canvas[data-diagram-type^="flowchart"] .flowchart-link.edge-thickness-normal {
+  stroke-width: 1.3px;
+  stroke-linejoin: round;
+}
+
+.mermaid-diagram-canvas[data-diagram-type^="flowchart"] marker path {
+  stroke-linejoin: round;
+}
+
+.mermaid-diagram-canvas :is(.nodeLabel, foreignObject, foreignObject > div) {
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .markdown-zoom-badge {
@@ -812,14 +874,6 @@ input::placeholder {
 
 .markdown-zoom-badge button:hover {
   background: color-mix(in srgb, var(--color-bamboo) 10%, transparent);
-}
-
-.mermaid-zoom-badge {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  width: max-content;
-  margin: -33px 0 0 auto;
 }
 
 .editor-zoom-badge {

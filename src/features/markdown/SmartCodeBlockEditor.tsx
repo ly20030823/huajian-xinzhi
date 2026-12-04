@@ -5,6 +5,7 @@ import {
   type CodeBlockEditorProps,
 } from "@mdxeditor/editor";
 import { useTranslation } from "react-i18next";
+import { useCodeBlockContextDelete } from "./codeBlockSelectionDelete";
 import {
   detectCodeLanguage,
   filterCodeLanguages,
@@ -23,6 +24,7 @@ export function SmartCodeBlockEditor(props: CodeBlockEditorProps) {
   const [active, setActive] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const suggestions = useMemo(() => filterCodeLanguages(query), [query]);
+  useCodeBlockContextDelete(blockRef, parentEditor, lexicalNode);
 
   useEffect(() => {
     setQuery(currentOption?.name ?? props.language ?? "Text");
@@ -55,14 +57,6 @@ export function SmartCodeBlockEditor(props: CodeBlockEditorProps) {
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, []);
-
-  useEffect(() => {
-    const block = blockRef.current;
-    if (!block) return undefined;
-    const handleDelete = () => parentEditor.update(() => lexicalNode.remove());
-    block.addEventListener("floral-delete-code-block", handleDelete);
-    return () => block.removeEventListener("floral-delete-code-block", handleDelete);
-  }, [lexicalNode, parentEditor]);
 
   const chooseLanguage = (option: CodeLanguageOption) => {
     setLanguage(option.id);
