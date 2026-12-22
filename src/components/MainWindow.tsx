@@ -26,6 +26,7 @@ import {
 import { PdfDocumentViewer } from "../features/pdf/PdfDocumentViewer";
 import { getCustomizationContent } from "../features/customization/api";
 import { parseGreetings, pickGreeting, pickNextGreeting } from "../features/customization/content";
+import { formatContentEditorErrorDetail } from "../features/markdown/contentEditorMarkdown";
 import { MarkdownContentEditor } from "../features/markdown/MarkdownContentEditor";
 import {
   getTextEditorSelectionStats,
@@ -4478,14 +4479,15 @@ export function MainWindow({
                                 currentLine: Math.min(stats.currentLine, lineCount),
                               })
                             }
-                            onError={() =>
-                              showToast(
-                                t("main.editor.richEditorError", {
-                                  defaultValue:
-                                    "这段 Markdown 暂时无法在内容编辑中显示，请打开源码面板修改。",
-                                }),
-                              )
-                            }
+                            onError={(errorMessage) => {
+                              console.error("[MarkdownContentEditor]", errorMessage);
+                              const message = t("main.editor.richEditorError", {
+                                defaultValue:
+                                  "这段 Markdown 暂时无法在内容编辑中显示，请打开源码面板修改。",
+                              });
+                              const detail = formatContentEditorErrorDetail(errorMessage);
+                              showToast(detail ? `${message} — ${detail}` : message);
+                            }}
                           />
                         </div>
                         {viewMode === "content" && (
