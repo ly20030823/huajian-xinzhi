@@ -123,6 +123,8 @@
     },
     "editor": {
       "confirmDelete": "確認刪除？",
+      "editBlockMath": "編輯區塊公式（Ctrl/⌘+Enter 儲存，Esc 取消）",
+      "editInlineMath": "編輯行內公式（Enter 儲存，Esc 取消）",
       "contentLabel": "內容編輯",
       "contentPlaceholder": "開始寫作……",
       "emptyHint": "選擇或新增一篇筆記",

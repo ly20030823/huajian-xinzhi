@@ -165,13 +165,23 @@ fn notes_export_pdf(path: String, data_base64: String) -> Result<(), AppError> {
     Ok(())
 }
 
+fn allow_external_file_asset_dir(app: &AppHandle, file_path: &std::path::Path) {
+    let Some(parent) = file_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return;
+    };
+    let scope = app.asset_protocol_scope();
+    let _ = scope.allow_directory(parent, true);
+    if let Ok(canonical) = fs::canonicalize(parent) {
+        let _ = scope.allow_directory(canonical, true);
+    }
+}
+
 #[tauri::command]
-fn read_external_file(path: String) -> Result<String, AppError> {
-    std::fs::read_to_string(&path).map_err(|e| AppError {
-        code: "io".into(),
-        message: e.to_string(),
-        details: Default::default(),
-    })
+fn read_external_file(app: AppHandle, path: String) -> Result<String, AppError> {
+    let file_path = PathBuf::from(path);
+    let content = fs::read_to_string(&file_path)?;
+    allow_external_file_asset_dir(&app, &file_path);
+    Ok(content)
 }
 
 #[tauri::command]
@@ -193,19 +203,14 @@ fn get_file_modified_time(path: String) -> Result<f64, AppError> {
 }
 
 #[tauri::command]
-fn save_external_file(path: String, content: String) -> Result<(), AppError> {
-    if let Some(parent) = PathBuf::from(&path).parent() {
-        std::fs::create_dir_all(parent).map_err(|e| AppError {
-            code: "io".into(),
-            message: e.to_string(),
-            details: Default::default(),
-        })?;
+fn save_external_file(app: AppHandle, path: String, content: String) -> Result<(), AppError> {
+    let file_path = PathBuf::from(path);
+    if let Some(parent) = file_path.parent() {
+        fs::create_dir_all(parent)?;
     }
-    std::fs::write(&path, content).map_err(|e| AppError {
-        code: "io".into(),
-        message: e.to_string(),
-        details: Default::default(),
-    })
+    fs::write(&file_path, content)?;
+    allow_external_file_asset_dir(&app, &file_path);
+    Ok(())
 }
 
 #[tauri::command]

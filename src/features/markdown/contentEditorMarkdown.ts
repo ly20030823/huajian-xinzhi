@@ -60,7 +60,7 @@ function transformMarkdown(
 ): string {
   // Scan in source order so delimiters inside comments, tags or code cannot
   // start a second construct. Keep unmatched backtick runs as ordinary text.
-  const tokens = /^ {0,3}(`{3,}(?!`)(?=[^`\r\n]*$)|~{3,})|<!--|\\[\\`<]|`+|</gm;
+  const tokens = /^ {0,3}(`{3,}(?!`)(?=[^`\r\n]*$)|~{3,})|<!--|\\[\\`<$]|`+|\$+|</gm;
   const openingTag = /<([a-zA-Z][\w:-]*)(?=[\s/>])((?:[^"'<>]|"[^"]*"|'[^']*')*?)\/?>/y;
   let result = "";
   let start = 0;
@@ -81,6 +81,16 @@ function transformMarkdown(
       const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "gm");
       close.lastIndex = tokens.lastIndex;
       tokens.lastIndex = close.exec(markdown) ? close.lastIndex : markdown.length;
+    } else if (token.startsWith("$")) {
+      // Only display math can span blank lines. Skip escaped dollars in the formula.
+      const close = /\\[\\$]|\$+|\r?\n[ \t]*\r?\n/g;
+      close.lastIndex = tokens.lastIndex;
+      let end;
+      while ((end = close.exec(markdown))) {
+        if (end[0] === token || (token === "$" && end[0].includes("\n"))) break;
+      }
+      if (end?.[0] !== token) continue;
+      tokens.lastIndex = close.lastIndex;
     } else if (token.startsWith("`")) {
       // A span ends only at a run of exactly the opening length, within its block.
       const close = /^ {0,3}(?:`{3,}(?!`)(?=[^`\r\n]*$)|~{3,})|\r?\n[ \t]*\r?\n|(`+)/gm;

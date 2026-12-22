@@ -34,6 +34,7 @@ import {
   type CodeBlockEditorDescriptor,
 } from "@mdxeditor/editor";
 import "@mdxeditor/editor/style.css";
+import { mathPlugin } from "./mathPlugin";
 import { resolveMarkdownImageSrc } from "./imageSrc";
 import { resetInlineFormattingOnEnterPlugin } from "./resetInlineFormattingOnEnter";
 import { countSelectedCharacters, type EditorSelectionStats } from "./editorStats";
@@ -195,6 +196,7 @@ export function MarkdownContentEditor({
       linkDialogPlugin(),
       frontmatterPlugin(),
       tablePlugin(),
+      mathPlugin(),
       tableColumnReorderPlugin(),
       imagePlugin({
         disableImageResize: false,

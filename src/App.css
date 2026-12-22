@@ -2885,10 +2885,63 @@ input::placeholder {
 .katex .katex-html .newline {
   height: 0.5em;
 }
-.katex .katex-error {
+.katex .katex-error,
+.mdx-math-inline .katex-error,
+.mdx-math-block .katex-error {
   color: var(--color-danger, #ef4444);
   font-size: 0.85em;
   font-family: var(--font-mono);
+}
+
+.mdx-math-render {
+  max-width: 100%;
+  border-radius: 5px;
+  vertical-align: baseline;
+  cursor: text;
+  transition: background-color 0.15s;
+}
+.mdx-math-render:hover,
+.mdx-math-render:focus-visible {
+  background: color-mix(in srgb, var(--color-bamboo) 9%, transparent);
+}
+.mdx-math-inline .mdx-math-render {
+  display: inline;
+  padding-inline: 0.12em;
+}
+.mdx-math-block {
+  margin-block: 0.8em;
+  text-align: center;
+}
+.mdx-math-block .mdx-math-render {
+  display: block;
+  width: 100%;
+}
+.mdx-math-block .katex-display {
+  margin: 0 !important;
+}
+.mdx-math-edit {
+  padding: 0.6em;
+  border-radius: 8px;
+  background: var(--color-paper-warm);
+}
+.mdx-math-input {
+  max-width: 100%;
+  padding: 0.12em 0.45em;
+  border: 1px solid var(--color-bamboo);
+  border-radius: 5px;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-bamboo) 12%, transparent);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  caret-color: var(--color-bamboo);
+  font: 0.94em/1.55 var(--font-mono);
+  text-align: left;
+}
+.mdx-math-block .mdx-math-input {
+  display: block;
+  width: 100%;
+  padding: 0.5em 0.7em;
+  resize: vertical;
 }
 
 /* ── GFM Alerts ── */

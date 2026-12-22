@@ -28,6 +28,7 @@ import { getCustomizationContent } from "../features/customization/api";
 import { parseGreetings, pickGreeting, pickNextGreeting } from "../features/customization/content";
 import { formatContentEditorErrorDetail } from "../features/markdown/contentEditorMarkdown";
 import { MarkdownContentEditor } from "../features/markdown/MarkdownContentEditor";
+import { getParentDirectory } from "../features/markdown/imageSrc";
 import {
   getTextEditorSelectionStats,
   type EditorSelectionStats,
@@ -645,6 +646,13 @@ export function MainWindow({
   const selectedExternalFile = useMemo(
     () => externalFiles.find((f) => f.id === selectedId) ?? null,
     [externalFiles, selectedId],
+  );
+  const activeImageBaseDir = useMemo(
+    () =>
+      selectedExternalFile
+        ? getParentDirectory(selectedExternalFile.filePath)
+        : (imageBaseDir ?? undefined),
+    [selectedExternalFile, imageBaseDir],
   );
   const updateStatusHydratedRef = useRef(false);
 
@@ -4461,7 +4469,7 @@ export function MainWindow({
                             editorRef={richEditorRef}
                             content={content}
                             fontSize={settingsConfig?.fontSize ?? 14}
-                            imageBaseDir={imageBaseDir ?? undefined}
+                            imageBaseDir={activeImageBaseDir}
                             imageUploadHandler={
                               isExternal ? undefined : handleRichEditorImageUpload
                             }

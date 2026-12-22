@@ -123,6 +123,8 @@
     },
     "editor": {
       "confirmDelete": "Confirm delete?",
+      "editBlockMath": "Edit block math (Ctrl/⌘+Enter to save, Esc to cancel)",
+      "editInlineMath": "Edit inline math (Enter to save, Esc to cancel)",
       "contentLabel": "Content editor",
       "contentPlaceholder": "Start writing…",
       "emptyHint": "Select or create a note",

@@ -4,12 +4,14 @@ import { gfmStrikethroughFromMarkdown } from "mdast-util-gfm-strikethrough";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTaskListItemFromMarkdown } from "mdast-util-gfm-task-list-item";
 import { highlightMarkFromMarkdown } from "mdast-util-highlight-mark";
+import { mathFromMarkdown } from "mdast-util-math";
 import { mdxJsxFromMarkdown } from "mdast-util-mdx-jsx";
 import { frontmatter } from "micromark-extension-frontmatter";
 import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
 import { gfmTable } from "micromark-extension-gfm-table";
 import { gfmTaskListItem } from "micromark-extension-gfm-task-list-item";
 import { highlightMark } from "micromark-extension-highlight-mark";
+import { math } from "micromark-extension-math";
 import { mdxJsx } from "micromark-extension-mdx-jsx";
 import { mdxMd } from "micromark-extension-mdx-md";
 import { visit } from "unist-util-visit";
@@ -41,6 +43,27 @@ describe("content editor Markdown compatibility", () => {
     const source = String.raw`literal \<tag and x < y`;
     expect(restoreMarkdownFromContentEditor(prepareMarkdownForContentEditor(source))).toBe(source);
   });
+
+  test.each([
+    "$S=\\beta[-\\log P(O_t\\mid O_{<t})]$",
+    "$a < b <br> O\\_{\\<t}$",
+    "$a\\$ <img src=x> O_{<t}$",
+    "$a\nO_{<t}<br>$",
+    "$$O_{<t} <hr>$$",
+    "$$\r\nO_{<t}\r\n\r\n<br> O\\_{\\<t}\r\n$$",
+  ])("leaves math untouched in both directions (%s)", (formula) => {
+    const source = formula + " <br> O_{<t}";
+    const prepared = prepareMarkdownForContentEditor(source);
+    expect(prepared).toBe(formula + " <br /> O\\_{\\<t}");
+    expect(restoreMarkdownFromContentEditor(prepared)).toBe(formula + " <br /> O_{<t}");
+  });
+
+  test.each(["\\$x <br> \\$y", "$x\n \n<br>$", "$x <br>", "$$x <br>"])(
+    "does not protect unmatched or escaped delimiters (%s)",
+    (source) => {
+      expect(prepareMarkdownForContentEditor(source)).toBe(source.replace("<br>", "<br />"));
+    },
+  );
 });
 
 describe("HTML void elements", () => {
@@ -97,6 +120,7 @@ describe("HTML void elements", () => {
           highlightMark(),
           frontmatter(),
           gfmTable(),
+          math(),
           gfmTaskListItem(),
           mdxJsx(),
           mdxMd(),
@@ -106,6 +130,7 @@ describe("HTML void elements", () => {
           highlightMarkFromMarkdown,
           frontmatterFromMarkdown("yaml"),
           gfmTableFromMarkdown(),
+          mathFromMarkdown(),
           gfmTaskListItemFromMarkdown(),
           mdxJsxFromMarkdown(),
         ],

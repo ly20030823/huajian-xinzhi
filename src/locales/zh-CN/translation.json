@@ -123,6 +123,8 @@
     },
     "editor": {
       "confirmDelete": "确认删除？",
+      "editBlockMath": "编辑块级公式（Ctrl/⌘+Enter 保存，Esc 取消）",
+      "editInlineMath": "编辑行内公式（Enter 保存，Esc 取消）",
       "contentLabel": "内容编辑",
       "contentPlaceholder": "开始写作……",
       "emptyHint": "选择或新建一篇笔记",
