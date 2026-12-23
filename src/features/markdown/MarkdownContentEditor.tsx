@@ -270,7 +270,7 @@ export function MarkdownContentEditor({
   if (showReferencePreview) {
     return (
       <div className="h-full overflow-y-auto">
-        <div className="mx-auto max-w-[880px] px-6 pt-6 pb-18">
+        <div className="w-full px-8 pt-6 pb-18">
           <p className="mb-4 text-xs text-ink-faint" role="status">
             {t("main.editor.previewLabel")} · {t("notepad.editLock.readOnly")}
           </p>

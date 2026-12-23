@@ -576,25 +576,17 @@ input::placeholder {
   gap: 1px;
 }
 
-/* Keep the scrolling viewport full width and center only the writing surface. */
 .markdown-content-editor__content {
   box-sizing: border-box;
   width: 100%;
-  max-width: 880px;
   min-height: 100%;
-  margin: 0 auto;
-  padding: 26px clamp(24px, 4.5vw, 52px) 72px !important;
+  padding: 24px 32px 72px !important;
   color: var(--color-ink-soft) !important;
   font-family: var(--font-body) !important;
   font-size: var(--content-editor-font-size) !important;
   line-height: 1.78 !important;
   letter-spacing: 0.01em;
   caret-color: var(--color-bamboo);
-}
-
-/* The placeholder is absolutely positioned beside the editable element. */
-.markdown-content-editor__content:not([contenteditable]) {
-  inset-inline: 0;
 }
 
 .markdown-preview {
