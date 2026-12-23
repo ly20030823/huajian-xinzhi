@@ -128,3 +128,40 @@ describe("MarkdownPreview", () => {
     expect(markup).toContain("<h6");
   });
 });
+
+describe("MarkdownPreview inline formatting", () => {
+  test.each([false, true])("renders CJK spans and GFM links with renderHtml = %s", (renderHtml) => {
+    const content = [
+      "从**宽带射频解调底座（`80mparse`）**到**因果跨层异常检测模型（`ble_seq_detect` v5.4）**的全链路",
+      "遵循**“单一模型”**原则，达到**99.5%**以上，文*《说明》*字",
+      "原方案~~旧版（v1）~~已废弃，标记==重点（必看）==内容",
+      "https://example.org/path",
+    ].join("\n\n");
+    const markup = renderToStaticMarkup(
+      <MarkdownPreview content={content} renderHtml={renderHtml} />,
+    );
+    expect(markup).toContain(
+      "从<strong>宽带射频解调底座（<code>80mparse</code>）</strong>到<strong>因果跨层异常检测模型（<code>ble_seq_detect</code> v5.4）</strong>的全链路",
+    );
+    expect(markup).toContain("遵循<strong>“单一模型”</strong>原则，达到<strong>99.5%</strong>以上");
+    expect(markup).toMatch(/文<em[^>]*>《说明》<\/em>字/);
+    expect(markup).toContain(
+      "原方案<del>旧版（v1）</del>已废弃，标记<mark>重点（必看）</mark>内容",
+    );
+    expect(markup).toContain('href="https://example.org/path"');
+  });
+
+  test("renders definitions, footnotes and ordinary links together", () => {
+    const markup = renderToStaticMarkup(
+      <MarkdownPreview
+        content={"[引用][doc] 和 [原文](/original) [^1]\n\n[doc]: /doc\n\n[^1]: 注释内容"}
+      />,
+    );
+    expect(markup).toContain('href="/doc"');
+    expect(markup).toContain('href="/original"');
+    expect(markup).toContain("注释内容");
+    expect(markup).toContain("data-footnotes");
+    expect(markup).toContain('id="user-content-fn-1"');
+    expect(markup).toContain('id="user-content-fnref-1"');
+  });
+});

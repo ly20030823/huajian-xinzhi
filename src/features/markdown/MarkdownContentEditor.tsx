@@ -35,14 +35,17 @@ import {
 } from "@mdxeditor/editor";
 import "@mdxeditor/editor/style.css";
 import { mathPlugin } from "./mathPlugin";
+import { cjkFriendlyMarkdownPlugin } from "./cjkFriendlyMarkdown";
 import { resolveMarkdownImageSrc } from "./imageSrc";
 import { resetInlineFormattingOnEnterPlugin } from "./resetInlineFormattingOnEnter";
 import { countSelectedCharacters, type EditorSelectionStats } from "./editorStats";
 import { createEditorTranslation } from "./editorTranslation";
 import {
+  hasMarkdownDefinitions,
   prepareMarkdownForContentEditor,
   restoreMarkdownFromContentEditor,
 } from "./contentEditorMarkdown";
+import { MarkdownPreviewLazy } from "./MarkdownPreviewLazy";
 import { MermaidCodeBlockEditor } from "./MermaidCodeBlockEditor";
 import { SmartCodeBlockEditor } from "./SmartCodeBlockEditor";
 import { codeBlockSelectionDeletePlugin } from "./codeBlockSelectionDelete";
@@ -90,10 +93,14 @@ export function MarkdownContentEditor({
   imageUploadHandler,
   editorRef,
 }: MarkdownContentEditorProps) {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const internalRef = useRef<MDXEditorMethods>(null);
   const resolvedRef = editorRef ?? internalRef;
-  const preparedContent = useMemo(() => prepareMarkdownForContentEditor(content), [content]);
+  const showReferencePreview = useMemo(() => hasMarkdownDefinitions(content), [content]);
+  const preparedContent = useMemo(
+    () => (showReferencePreview ? content : prepareMarkdownForContentEditor(content)),
+    [content, showReferencePreview],
+  );
   const lastEditorValue = useRef(preparedContent);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -197,6 +204,7 @@ export function MarkdownContentEditor({
       frontmatterPlugin(),
       tablePlugin(),
       mathPlugin(),
+      cjkFriendlyMarkdownPlugin(),
       tableColumnReorderPlugin(),
       imagePlugin({
         disableImageResize: false,
@@ -258,6 +266,19 @@ export function MarkdownContentEditor({
     document.addEventListener("selectionchange", reportSelection);
     return () => document.removeEventListener("selectionchange", reportSelection);
   }, [onSelectionChange, reportSelection]);
+
+  if (showReferencePreview) {
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-[880px] px-6 pt-6 pb-18">
+          <p className="mb-4 text-xs text-ink-faint" role="status">
+            {t("main.editor.previewLabel")} · {t("notepad.editLock.readOnly")}
+          </p>
+          <MarkdownPreviewLazy content={content} fontSize={fontSize} imageBaseDir={imageBaseDir} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -12,6 +12,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import type { Components } from "react-markdown";
 import "katex/dist/katex.min.css";
 import remarkAlerts from "./remarkAlerts";
+import { remarkCjkFriendly } from "./cjkFriendlyMarkdown";
 import rehypeTaskLists from "./rehypeTaskLists";
 import { resolveMarkdownImageSrc } from "./imageSrc";
 import { MermaidDiagram } from "./MermaidDiagram";
@@ -117,7 +118,7 @@ const TaskCheckbox: NonNullable<Components["input"]> = ({ node, checked, ...prop
   );
 };
 
-const remarkPlugins = [remarkGfm, remarkMath, remarkAlerts];
+const remarkPlugins = [remarkGfm, remarkCjkFriendly, remarkMath, remarkAlerts];
 const sanitizeSchema = {
   ...defaultSchema,
   tagNames: [...(defaultSchema.tagNames ?? []), "mark", "center", "font", "u", "abbr"],
@@ -210,31 +211,27 @@ function Blockquote({
       </div>
     );
   }
-  return (
-    <blockquote className="border-l-2 border-bamboo/40 pl-4 my-3 text-ink-soft/80 italic leading-[1.9]">
-      {children}
-    </blockquote>
-  );
+  return <blockquote>{children}</blockquote>;
 }
 
 const staticComponents: Components = {
   h1: ({ children, id }) => (
-    <h1 id={id} className="text-[1.57em] font-display font-bold text-ink mt-6 mb-4 tracking-wide">
+    <h1 id={id} className="font-display font-bold text-ink tracking-wide">
       {children}
     </h1>
   ),
   h2: ({ children, id }) => (
-    <h2 id={id} className="text-[1.21em] font-display font-bold text-ink mt-7 mb-3 tracking-wide">
+    <h2 id={id} className="font-display font-bold text-ink tracking-wide">
       {children}
     </h2>
   ),
   h3: ({ children, id }) => (
-    <h3 id={id} className="text-[1.07em] font-display font-bold text-ink mt-5 mb-2 tracking-wide">
+    <h3 id={id} className="font-display font-bold text-ink tracking-wide">
       {children}
     </h3>
   ),
   h4: ({ children, id }) => (
-    <h4 id={id} className="text-[1em] font-display font-bold text-ink mt-4 mb-2 tracking-wide">
+    <h4 id={id} className="font-display font-bold text-ink tracking-wide">
       {children}
     </h4>
   ),
@@ -248,22 +245,21 @@ const staticComponents: Components = {
       {children}
     </h6>
   ),
-  p: ({ children }) => <p className="text-ink-soft leading-[1.9]">{children}</p>,
-  strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+  p: ({ children }) => <p className="text-ink-soft">{children}</p>,
   em: ({ children }) => <em className="italic text-bamboo-light">{children}</em>,
   blockquote: Blockquote,
   ul: ({ children }) => (
-    <ul className="ml-4 text-ink-soft leading-[1.9] list-disc list-outside marker:text-bamboo/40">
-      {children}
-    </ul>
+    <ul className="text-ink-soft list-disc list-outside marker:text-bamboo/40">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="ml-4 text-ink-soft leading-[1.9] list-decimal list-outside marker:text-bamboo/50 marker:font-mono marker:text-[0.85em]">
+    <ol className="text-ink-soft list-decimal list-outside marker:text-bamboo/50 marker:font-mono marker:text-[0.85em]">
       {children}
     </ol>
   ),
-  li: ({ children, className }) => (
-    <li className={`text-ink-soft leading-[1.9] ${className ?? ""}`}>{children}</li>
+  li: ({ children, className, id }) => (
+    <li id={id} className={`text-ink-soft ${className ?? ""}`}>
+      {children}
+    </li>
   ),
   hr: () => <hr className="markdown-divider" />,
   code: ({ className, children }) => {
@@ -275,11 +271,7 @@ const staticComponents: Components = {
         </code>
       );
     }
-    return (
-      <code className="px-1.5 py-0.5 text-[0.85em] font-mono bg-paper-warm rounded text-bamboo">
-        {children}
-      </code>
-    );
+    return <code>{children}</code>;
   },
   pre: ({ children }) => {
     // Extract language from the <code> element's className
@@ -304,13 +296,14 @@ const staticComponents: Components = {
 
     return <CodeBlock language={language}>{children}</CodeBlock>;
   },
-  a: ({ href, children }) => (
+  a: ({ href, children, id }) => (
     <a
+      id={id}
       href={href}
       onClick={(e) => {
         e.preventDefault();
         if (!href) return;
-        if (/^https?:\/\//i.test(href)) {
+        if (/^(?:https?:\/\/|mailto:)/i.test(href)) {
           openUrl(href);
         } else if (href.startsWith("#")) {
           const id = decodeURIComponent(href.slice(1));
@@ -323,7 +316,7 @@ const staticComponents: Components = {
     </a>
   ),
   table: ({ children }) => (
-    <div className="markdown-table-scroll my-3">
+    <div className="markdown-table-scroll">
       <table className="markdown-rendered-table">{children}</table>
     </div>
   ),
@@ -374,7 +367,7 @@ export function MarkdownPreview({
           </Markdown>
         </TaskListContext.Provider>
       ) : (
-        <p className="text-ink-ghost leading-[1.9]">
+        <p className="text-ink-ghost">
           {t("markdown.emptyHint", { defaultValue: "预览区会显示当前笔记内容" })}
         </p>
       )}

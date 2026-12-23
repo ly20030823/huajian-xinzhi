@@ -576,51 +576,95 @@ input::placeholder {
   gap: 1px;
 }
 
+/* Keep the scrolling viewport full width and center only the writing surface. */
 .markdown-content-editor__content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 880px;
   min-height: 100%;
-  padding: 18px 28px 48px !important;
+  margin: 0 auto;
+  padding: 26px clamp(24px, 4.5vw, 52px) 72px !important;
   color: var(--color-ink-soft) !important;
   font-family: var(--font-body) !important;
   font-size: var(--content-editor-font-size) !important;
-  line-height: 1.9 !important;
+  line-height: 1.78 !important;
+  letter-spacing: 0.01em;
   caret-color: var(--color-bamboo);
 }
 
-.markdown-content-editor__content h1,
-.markdown-content-editor__content h2,
-.markdown-content-editor__content h3,
-.markdown-content-editor__content h4,
-.markdown-content-editor__content h5,
-.markdown-content-editor__content h6 {
+/* The placeholder is absolutely positioned beside the editable element. */
+.markdown-content-editor__content:not([contenteditable]) {
+  inset-inline: 0;
+}
+
+.markdown-preview {
+  line-height: 1.78;
+  letter-spacing: 0.01em;
+}
+
+.markdown-content-editor__content :is(h1, h2, h3, h4, h5, h6) {
   color: var(--color-ink);
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: 0.015em;
 }
 
-.markdown-content-editor__content h1 {
-  margin: 1.2em 0 0.6em;
-  font-size: 1.58em;
+.markdown-content-editor__content h1,
+.markdown-preview h1 {
+  margin: 0.4em 0 0.85em;
+  font-size: 1.62em;
+  line-height: 1.38;
 }
 
-.markdown-content-editor__content h2 {
-  margin: 1.25em 0 0.55em;
-  font-size: 1.3em;
+.markdown-content-editor__content h2,
+.markdown-preview h2 {
+  margin: 1.85em 0 0.78em;
+  padding-bottom: 0.32em;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-paper-deep) 55%, transparent);
+  font-size: 1.32em;
+  line-height: 1.42;
 }
 
-.markdown-content-editor__content h3 {
-  margin: 1.1em 0 0.45em;
+.markdown-content-editor__content h3,
+.markdown-preview h3 {
+  margin: 1.45em 0 0.55em;
   font-size: 1.14em;
+  line-height: 1.48;
 }
 
-.markdown-content-editor__content p {
-  margin: 0.45em 0;
+.markdown-content-editor__content h4,
+.markdown-preview h4 {
+  margin: 1.15em 0 0.45em;
+  font-size: 1.04em;
+  line-height: 1.5;
+}
+
+.markdown-content-editor__content strong,
+.markdown-preview strong {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.markdown-content-editor__content p:where(:not(svg p)),
+.markdown-preview p:where(:not(.markdown-alert-title, svg p)) {
+  margin: 0 0 1.05em;
+}
+
+.markdown-content-editor__content p:last-child,
+.markdown-preview p:last-child {
+  margin-bottom: 0;
 }
 
 .markdown-content-editor__content ul,
-.markdown-content-editor__content ol {
-  margin: 0.55em 0;
-  padding-left: 1.7em;
+.markdown-content-editor__content ol,
+.markdown-preview ul,
+.markdown-preview ol {
+  margin: 0.9em 0 1.15em;
+  padding-left: 1.65em;
+}
+
+:is(.markdown-content-editor__content, .markdown-preview) :is(ul, ol) :is(ul, ol) {
+  margin: 0.35em 0;
 }
 
 .markdown-content-editor__content ul {
@@ -639,10 +683,16 @@ input::placeholder {
   list-style-type: square;
 }
 
-.markdown-content-editor__content li {
+.markdown-content-editor__content li,
+.markdown-preview li {
   display: list-item;
-  margin: 0.28em 0;
+  margin: 0.48em 0;
   padding-left: 0.18em;
+}
+
+.markdown-content-editor__content li > p,
+.markdown-preview li > p {
+  margin: 0.3em 0;
 }
 
 .markdown-content-editor__content li::marker {
@@ -817,6 +867,7 @@ input::placeholder {
 }
 
 .mermaid-diagram-canvas {
+  letter-spacing: normal;
   min-width: 1px;
   min-height: 1px;
   margin: 0 auto;
@@ -911,27 +962,68 @@ input::placeholder {
   white-space: nowrap;
 }
 
-.markdown-content-editor__content blockquote {
-  margin: 0.8em 0;
-  border-left: 3px solid color-mix(in srgb, var(--color-bamboo) 45%, transparent);
-  padding-left: 1em;
+.markdown-content-editor__content blockquote,
+.markdown-preview blockquote {
+  margin: 1.15em 0;
+  border-left: 3px solid color-mix(in srgb, var(--color-bamboo) 48%, transparent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--color-paper-warm) 62%, transparent);
+  padding: 0.65em 1.05em;
   color: var(--color-ink-faint);
 }
 
-.markdown-content-editor__content code {
+:is(.markdown-content-editor__content, .markdown-preview) blockquote > p {
+  margin: 0.45em 0;
+  color: inherit;
+}
+
+:is(.markdown-content-editor__content, .markdown-preview) blockquote > p:first-child {
+  margin-top: 0;
+}
+
+:is(.markdown-content-editor__content, .markdown-preview) blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content-editor__content .cm-editor,
+.markdown-preview pre {
+  letter-spacing: normal;
+}
+
+.markdown-content-editor__content code:not(pre code, .cm-editor code),
+.markdown-preview code:not(pre code) {
   border-radius: 5px;
   background: var(--color-paper-warm);
-  padding: 0.12em 0.38em;
+  padding: 0.1em 0.36em;
   color: var(--color-bamboo);
   font-family: var(--font-mono);
+  font-size: 0.88em;
 }
 
 .markdown-content-editor__content hr,
 .markdown-divider {
   height: 1px;
-  margin: 1.7em 0;
+  margin: 2em 0;
   border: 0;
   background: color-mix(in srgb, var(--color-paper-deep) 48%, transparent);
+}
+
+.markdown-content-editor__content table,
+.markdown-preview .markdown-table-scroll {
+  margin: 1.15em 0;
+}
+
+.markdown-content-editor__content td p,
+.markdown-content-editor__content th p,
+.markdown-preview td p,
+.markdown-preview th p {
+  margin: 0 !important;
+  line-height: 1.62;
+}
+
+.markdown-content-editor__content > :first-child,
+.markdown-preview > :first-child {
+  margin-top: 0;
 }
 
 /* Let Markdown tables size columns from their contents and grow rows by wrapping text. */
