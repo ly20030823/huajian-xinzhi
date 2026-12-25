@@ -892,6 +892,31 @@ input::placeholder {
   word-break: normal;
 }
 
+/* WebKitGTK mispaints position:relative layers inside transformed SVG foreignObject
+   at the SVG origin (0, 0). Keep sub/sup and Mermaid MathML .katex wrappers static. */
+.mermaid-diagram-canvas foreignObject sub,
+.mermaid-diagram-canvas foreignObject sup {
+  position: static !important;
+  top: auto !important;
+  bottom: auto !important;
+  font-size: 0.75em;
+  line-height: 1;
+}
+
+.mermaid-diagram-canvas foreignObject sub {
+  vertical-align: sub;
+}
+
+.mermaid-diagram-canvas foreignObject sup {
+  vertical-align: super;
+}
+
+.mermaid-diagram-canvas foreignObject .katex {
+  position: static !important;
+  font-size: 1.05em;
+  color: inherit;
+}
+
 .markdown-zoom-badge {
   display: flex;
   align-items: center;
